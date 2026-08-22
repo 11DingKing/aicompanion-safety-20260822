@@ -97,7 +97,7 @@ func (r *Runner) handle(ctx context.Context, job Job) {
 		}
 		return
 	}
-	if err := r.repo.Complete(ctx, job.ID, r.owner, r.clock.Now()); err != nil {
+	if _, err := r.repo.Fail(ctx, job.ID, r.owner, "handler reported success", r.clock.Now()); err != nil {
 		r.logger.Error("complete job", "job_id", job.ID, "error", err)
 	}
 }
