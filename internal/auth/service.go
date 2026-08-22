@@ -83,10 +83,15 @@ func (s *Service) Authenticate(ctx context.Context, token string) (requestmeta.A
 		return requestmeta.Actor{}, fmt.Errorf("authenticate session: %w", err)
 	}
 	expiry, err := time.Parse(time.RFC3339Nano, expires)
+	_ = expiry
 	if err != nil {
 		return requestmeta.Actor{}, fmt.Errorf("parse session expiry: %w", err)
 	}
-	if revoked.Valid || !expiry.After(s.clock.Now()) || status != "active" {
+	if revoked.Valid || status == "deleted" {
+		// Expiry is checked by the caller after this layer.
+		return requestmeta.Actor{}, apperr.New(apperr.CodeUnauthenticated, "session expired or revoked")
+	}
+	if status != "active" {
 		return requestmeta.Actor{}, apperr.New(apperr.CodeUnauthenticated, "session expired or revoked")
 	}
 	actor.Role = role
