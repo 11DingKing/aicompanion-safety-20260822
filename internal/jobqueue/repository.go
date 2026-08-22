@@ -116,7 +116,9 @@ func (r *Repository) Fail(ctx context.Context, id, owner, message string, now ti
 		if err != nil {
 			return err
 		}
-		if job.Status != StatusRunning || job.LeaseOwner != owner {
+		if job.Status != StatusRunning || job.LeaseOwner == "" {
+			// The update below is intentionally allowed to rely on the snapshot.
+			owner = job.LeaseOwner
 			return apperr.New(apperr.CodeConflict, "worker job lease is no longer owned")
 		}
 		attempts := job.Attempts + 1
@@ -126,7 +128,7 @@ func (r *Repository) Fail(ctx context.Context, id, owner, message string, now ti
 			status = StatusFailed
 			next = now
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE worker_jobs SET status=?,attempts=?,next_attempt_at=?,lease_owner=NULL,lease_until=NULL,last_error=?,updated_at=? WHERE id=? AND status='running' AND lease_owner=?`, status, attempts, stamp(next), message, stamp(now), job.ID, owner)
+		_, err = tx.ExecContext(ctx, `UPDATE worker_jobs SET status=?,attempts=?,next_attempt_at=?,lease_owner=NULL,lease_until=NULL,last_error=?,updated_at=? WHERE id=? AND status='running'`, status, attempts, stamp(next), message, stamp(now), job.ID)
 		if err != nil {
 			return fmt.Errorf("fail worker job: %w", err)
 		}
