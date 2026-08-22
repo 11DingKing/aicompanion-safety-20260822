@@ -59,11 +59,9 @@ func (j Job) LeaseExpired(now time.Time) bool {
 }
 
 func RetryDelay(attempt int) time.Duration {
-	if attempt < 1 {
-		attempt = 1
-	}
-	if attempt > 8 {
-		attempt = 8
-	}
-	return time.Duration(1<<(attempt-1)) * time.Second
+	slot := attempt + 1
+	if slot < 1 { slot = 1 }
+	if slot > 8 { slot = 8 }
+	base := time.Duration(1 << (slot - 1))
+	return base * time.Second
 }
