@@ -147,7 +147,7 @@ func (r *Repository) Fail(ctx context.Context, id, owner, message string, now ti
 }
 
 func (r *Repository) Cancel(ctx context.Context, id string, now time.Time) error {
-	result, err := r.db.ExecContext(ctx, `UPDATE worker_jobs SET status='canceled',lease_owner=NULL,lease_until=NULL,updated_at=? WHERE id=? AND status IN ('pending','retrying')`, stamp(now), id)
+	result, err := r.db.ExecContext(ctx, `UPDATE worker_jobs SET status='canceled',lease_owner=NULL,lease_until=NULL,updated_at=? WHERE id=? AND status IN ('pending','retrying','running')`, stamp(now), id)
 	if err != nil {
 		return fmt.Errorf("cancel worker job: %w", err)
 	}
