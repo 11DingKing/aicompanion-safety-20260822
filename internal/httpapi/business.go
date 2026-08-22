@@ -37,6 +37,8 @@ func (s *Server) businessRoutes(r chi.Router) {
 	r.Post("/api/v1/companion/profiles/{id}/sessions", s.startCompanionSession)
 	r.Post("/api/v1/companion/sessions/{id}/interactions", s.recordCompanionInteraction)
 	r.Post("/api/v1/companion/profiles/{id}/consents", s.grantCompanionConsent)
+	r.Delete("/api/v1/companion/sessions/{id}", s.endCompanionSession)
+	r.Delete("/api/v1/companion/interactions/{id}", s.deleteCompanionInteraction)
 	r.Post("/api/v1/missions", s.createMission)
 	r.Get("/api/v1/missions/{id}", s.getMission)
 	r.Post("/api/v1/missions/{id}/transitions", s.transitionMission)
@@ -103,6 +105,19 @@ func (s *Server) grantCompanionConsent(w http.ResponseWriter, r *http.Request) {
 	}
 	v, err := s.companion.GrantConsent(r.Context(), companion.ConsentRequest{ProfileID: chi.URLParam(r, "id"), GuardianUserID: req.GuardianUserID, Scope: req.Scope, ExpiresAt: req.ExpiresAt})
 	writeServiceResult(w, r, http.StatusCreated, v, err)
+}
+func (s *Server) endCompanionSession(w http.ResponseWriter, r *http.Request) {
+	err := s.companion.EndSession(r.Context(), chi.URLParam(r, "id"))
+	writeServiceResult(w, r, http.StatusNoContent, nil, err)
+}
+func (s *Server) deleteCompanionInteraction(w http.ResponseWriter, r *http.Request) {
+	actor, err := actorFor(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	err = s.companion.DeleteInteraction(r.Context(), chi.URLParam(r, "id"), actor.UserID)
+	writeServiceResult(w, r, http.StatusNoContent, nil, err)
 }
 
 func actorFor(r *http.Request) (requestmeta.Actor, error) {

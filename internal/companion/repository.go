@@ -74,6 +74,55 @@ func (r *Repository) CreateCrisisTx(ctx context.Context, tx *sql.Tx, e CrisisEve
 	_, err := tx.ExecContext(ctx, `INSERT INTO crisis_events(id,profile_id,interaction_id,severity,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?)`, e.ID, e.ProfileID, nullable(e.InteractionID), e.Severity, e.Status, stamp(e.CreatedAt), stamp(e.UpdatedAt))
 	return err
 }
+func (r *Repository) EndSession(ctx context.Context, id string, now time.Time) error {
+	_, err := r.db.ExecContext(ctx, `UPDATE companion_sessions SET ended_at=?,version=version+1 WHERE id=? AND ended_at IS NULL`, stamp(now), id)
+	return err
+}
+func (r *Repository) RevokeConsent(ctx context.Context, id string, version int, now time.Time) error {
+	res, err := r.db.ExecContext(ctx, `UPDATE guardian_consents SET status='revoked',version=version+1,updated_at=? WHERE id=? AND status='active' AND version=?`, stamp(now), id, version)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n != 1 {
+		return fmt.Errorf("consent changed")
+	}
+	return nil
+}
+func (r *Repository) DeleteInteraction(ctx context.Context, id, profileID string, now time.Time) error {
+	res, err := r.db.ExecContext(ctx, `UPDATE companion_interactions SET deleted_at=? WHERE id=? AND profile_id=? AND deleted_at IS NULL`, stamp(now), id, profileID)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n != 1 {
+		return fmt.Errorf("interaction not found")
+	}
+	return nil
+}
+func (r *Repository) MarkReminder(ctx context.Context, id string, cutoff, now time.Time) error {
+	res, err := r.db.ExecContext(ctx, `UPDATE companion_sessions SET reminder_sent_at=?,version=version+1 WHERE id=? AND ended_at IS NULL AND reminder_sent_at IS NULL AND last_activity_at<=?`, stamp(now), id, stamp(cutoff))
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n != 1 {
+		return fmt.Errorf("reminder not due")
+	}
+	return nil
+}
+func (r *Repository) GetConsent(ctx context.Context, id string) (*Consent, error) {
+	var c Consent
+	var expires, created, updated string
+	err := r.db.QueryRowContext(ctx, `SELECT id,profile_id,guardian_user_id,scope,status,version,expires_at,created_at,updated_at FROM guardian_consents WHERE id=?`, id).Scan(&c.ID, &c.ProfileID, &c.GuardianUserID, &c.Scope, &c.Status, &c.Version, &expires, &created, &updated)
+	if err != nil {
+		return nil, err
+	}
+	c.ExpiresAt = parseStamp(expires)
+	c.CreatedAt = parseStamp(created)
+	c.UpdatedAt = parseStamp(updated)
+	return &c, nil
+}
 func stamp(t time.Time) string      { return t.UTC().Format(time.RFC3339Nano) }
 func parseStamp(v string) time.Time { t, _ := time.Parse(time.RFC3339Nano, v); return t }
 func parsePtr(v sql.NullString) *time.Time {

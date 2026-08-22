@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/google/uuid"
 	"strings"
+	"time"
 	"urbanrelay/internal/apperr"
 	"urbanrelay/internal/audit"
 	"urbanrelay/internal/clock"
@@ -95,7 +96,7 @@ func (s *Service) StartSession(ctx context.Context, profileID string) (*Session,
 	}
 	if p.MinorMode {
 		var n int
-		err = s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM guardian_consents WHERE profile_id=? AND status='active' AND expires_at>?`, profileID, stamp(s.clock.Now())).Scan(&n)
+		err = s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM guardian_consents WHERE profile_id=? AND guardian_user_id=? AND status='active' AND expires_at>?`, profileID, p.GuardianUserID, stamp(s.clock.Now())).Scan(&n)
 		if err != nil {
 			return nil, err
 		}
@@ -104,6 +105,19 @@ func (s *Service) StartSession(ctx context.Context, profileID string) (*Session,
 		}
 	}
 	return s.repo.StartSession(ctx, *p, s.clock.Now())
+}
+
+func (s *Service) EndSession(ctx context.Context, id string) error {
+	return s.repo.EndSession(ctx, id, s.clock.Now())
+}
+func (s *Service) RevokeConsent(ctx context.Context, id string, version int) error {
+	return s.repo.RevokeConsent(ctx, id, version, s.clock.Now())
+}
+func (s *Service) DeleteInteraction(ctx context.Context, id, profileID string) error {
+	return s.repo.DeleteInteraction(ctx, id, profileID, s.clock.Now())
+}
+func (s *Service) MarkReminder(ctx context.Context, id string, idle time.Duration) error {
+	return s.repo.MarkReminder(ctx, id, s.clock.Now().Add(-idle), s.clock.Now())
 }
 
 var _ = fmt.Sprintf

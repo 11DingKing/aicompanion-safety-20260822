@@ -75,3 +75,39 @@ func TestCompanionInteractionRejectsCrossProfileSession(t *testing.T) {
 	_, err = f.service.RecordInteraction(context.Background(), RecordInteractionRequest{SessionID: s.ID, ProfileID: p2.ID, Content: "hello"})
 	require.Error(t, err)
 }
+func TestCompanionConsentExpiryAndRevocation(t *testing.T) {
+	f := newFixture(t)
+	var user string
+	require.NoError(t, f.db.SQL.QueryRow("SELECT id FROM users WHERE username='field_operator'").Scan(&user))
+	p, err := f.service.CreateProfile(context.Background(), CreateProfileRequest{UserID: user, BirthDate: "2014-02-02", GuardianUserID: f.admin, MinorMode: true})
+	require.NoError(t, err)
+	c, err := f.service.GrantConsent(context.Background(), ConsentRequest{ProfileID: p.ID, GuardianUserID: f.admin, Scope: "companion", ExpiresAt: f.clock.Now().Add(time.Hour)})
+	require.NoError(t, err)
+	require.NoError(t, f.service.RevokeConsent(context.Background(), c.ID, c.Version))
+	_, err = f.service.StartSession(context.Background(), p.ID)
+	require.Error(t, err)
+}
+func TestCompanionContextCancellationLeavesNoInteraction(t *testing.T) {
+	f := newFixture(t)
+	p, err := f.service.CreateProfile(context.Background(), CreateProfileRequest{UserID: f.admin, BirthDate: "1990-02-02"})
+	require.NoError(t, err)
+	sess, err := f.service.StartSession(context.Background(), p.ID)
+	require.NoError(t, err)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err = f.service.RecordInteraction(ctx, RecordInteractionRequest{SessionID: sess.ID, ProfileID: p.ID, Content: "cancelled", RiskLevel: "high"})
+	require.Error(t, err)
+	var n int
+	require.NoError(t, f.db.SQL.QueryRow("SELECT COUNT(*) FROM companion_interactions WHERE profile_id=?", p.ID).Scan(&n))
+	require.Zero(t, n)
+}
+func TestCompanionReminderOnlyOnce(t *testing.T) {
+	f := newFixture(t)
+	p, err := f.service.CreateProfile(context.Background(), CreateProfileRequest{UserID: f.admin, BirthDate: "1990-02-02"})
+	require.NoError(t, err)
+	sess, err := f.service.StartSession(context.Background(), p.ID)
+	require.NoError(t, err)
+	f.clock.Advance(3 * time.Hour)
+	require.NoError(t, f.service.MarkReminder(context.Background(), sess.ID, time.Hour))
+	require.Error(t, f.service.MarkReminder(context.Background(), sess.ID, time.Hour))
+}
