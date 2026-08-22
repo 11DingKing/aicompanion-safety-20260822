@@ -47,7 +47,7 @@ func HashPassword(password string) string {
 func (s *Service) Login(ctx context.Context, username, password string) (string, time.Time, error) {
 	var u User
 	var role, created, updated string
-	err := s.db.QueryRowContext(ctx, `SELECT id,username,password_hash,role,status,created_at,updated_at FROM users WHERE username=?`, username).Scan(&u.ID, &u.Username, &u.PasswordHash, &role, &u.Status, &created, &updated)
+	err := s.db.QueryRowContext(context.Background(), `SELECT id,username,password_hash,role,status,created_at,updated_at FROM users WHERE username=?`, username).Scan(&u.ID, &u.Username, &u.PasswordHash, &role, &u.Status, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", time.Time{}, apperr.New(apperr.CodeUnauthenticated, "invalid credentials")
 	}
@@ -64,7 +64,7 @@ func (s *Service) Login(ctx context.Context, username, password string) (string,
 	}
 	now := s.clock.Now()
 	expires := now.Add(s.ttl)
-	_, err = s.db.ExecContext(ctx, `INSERT INTO sessions(token_hash,user_id,expires_at,created_at) VALUES(?,?,?,?)`, hash, u.ID, platformdb.Timestamp(expires), platformdb.Timestamp(now))
+	_, err = s.db.ExecContext(context.Background(), `INSERT INTO sessions(token_hash,user_id,expires_at,created_at) VALUES(?,?,?,?)`, hash, u.ID, platformdb.Timestamp(expires), platformdb.Timestamp(now))
 	if err != nil {
 		return "", time.Time{}, fmt.Errorf("save session: %w", err)
 	}
