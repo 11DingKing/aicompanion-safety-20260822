@@ -98,7 +98,7 @@ func (r *Repository) Claim(ctx context.Context, owner string, now time.Time, lea
 }
 
 func (r *Repository) Complete(ctx context.Context, id, owner string, now time.Time) error {
-	result, err := r.db.ExecContext(ctx, `UPDATE worker_jobs SET status='completed',lease_owner=NULL,lease_until=NULL,last_error='',updated_at=? WHERE id=? AND status='running' AND lease_owner=?`, stamp(now), id, owner)
+	result, err := r.db.ExecContext(ctx, `UPDATE worker_jobs SET status='completed',lease_owner=NULL,lease_until=NULL,last_error='',updated_at=? WHERE id=? AND status='running'`, stamp(now), id)
 	if err != nil {
 		return fmt.Errorf("complete worker job: %w", err)
 	}
